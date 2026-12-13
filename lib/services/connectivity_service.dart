@@ -1,13 +1,16 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
+import 'reachability_probe_stub.dart'
+    if (dart.library.io) 'reachability_probe_io.dart'
+    if (dart.library.js_interop) 'reachability_probe_web.dart';
+
 /// Monitors real-time network interface state via `connectivity_plus` paired
-/// with an actual DNS reachability lookup (`InternetAddress.lookup('example.com')`)
-/// so both disconnected Wi-Fi and captive/no-internet routers are detected.
+/// with platform-safe reachability checks (`InternetAddress.lookup` on native,
+/// `navigator.onLine` on Flutter Web).
 class ConnectivityService extends ChangeNotifier {
   /// Creates a [ConnectivityService].
   ConnectivityService({
@@ -78,13 +81,14 @@ class ConnectivityService extends ChangeNotifier {
       if (enablePlatformPlugin) {
         final List<ConnectivityResult> results =
             await Connectivity().checkConnectivity();
-        final bool hasTransport = results.any(
-          (ConnectivityResult r) => r != ConnectivityResult.none,
-        );
+        final bool hasTransport = results.isNotEmpty &&
+            !results.every((ConnectivityResult r) => r == ConnectivityResult.none);
         if (!hasTransport) {
           nextOnline = false;
+        } else if (kIsWeb) {
+          nextOnline = await (probe ?? checkPlatformReachability)();
         } else {
-          nextOnline = await (probe ?? _defaultReachabilityProbe)();
+          nextOnline = await (probe ?? checkPlatformReachability)();
         }
       } else if (probe != null) {
         nextOnline = await probe();
@@ -96,6 +100,12 @@ class ConnectivityService extends ChangeNotifier {
     } on PlatformException {
       if (probe != null) {
         nextOnline = await probe();
+      }
+    } catch (_) {
+      // Never mistakenly drop offline on Web if probe encounters an unexpected
+      // environment quirk.
+      if (kIsWeb) {
+        nextOnline = await checkPlatformReachability();
       }
     } finally {
       final bool wasOffline = !isOnline;
@@ -113,29 +123,13 @@ class ConnectivityService extends ChangeNotifier {
   Future<void> _handleConnectivityResults(
     List<ConnectivityResult> results,
   ) async {
-    final bool hasTransport = results.any(
-      (ConnectivityResult r) => r != ConnectivityResult.none,
-    );
+    final bool hasTransport = results.isNotEmpty &&
+        !results.every((ConnectivityResult r) => r == ConnectivityResult.none);
     if (!hasTransport) {
       setOnline(false);
       return;
     }
     await checkNow();
-  }
-
-  Future<bool> _defaultReachabilityProbe() async {
-    try {
-      final List<InternetAddress> addresses = await InternetAddress.lookup(
-        'example.com',
-      ).timeout(const Duration(milliseconds: 2500));
-      return addresses.isNotEmpty && addresses.first.rawAddress.isNotEmpty;
-    } on SocketException {
-      return false;
-    } on TimeoutException {
-      return false;
-    } catch (_) {
-      return false;
-    }
   }
 
   /// Updates online state directly (useful for tests simulating Wi-Fi toggles).

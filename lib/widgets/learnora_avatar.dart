@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../core/constants/app_colors.dart';
@@ -115,7 +116,8 @@ class LearnoraAvatar extends StatelessWidget {
     }
 
     final String? localPath = avatarFilePath;
-    final bool hasExistingLocalFile = localPath != null &&
+    final bool hasExistingLocalFile = !kIsWeb &&
+        localPath != null &&
         localPath.trim().isNotEmpty &&
         File(localPath).existsSync();
 
@@ -131,7 +133,19 @@ class LearnoraAvatar extends StatelessWidget {
             ) =>
                 buildPortraitOrFallback(),
           )
-        : buildPortraitOrFallback();
+        : (kIsWeb && localPath != null && localPath.trim().isNotEmpty)
+            ? Image.network(
+                localPath,
+                fit: BoxFit.cover,
+                alignment: Alignment.topCenter,
+                errorBuilder: (
+                  BuildContext _,
+                  Object _,
+                  StackTrace? _,
+                ) =>
+                    buildPortraitOrFallback(),
+              )
+            : buildPortraitOrFallback();
 
     return Container(
       width: size,
