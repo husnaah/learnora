@@ -1,6 +1,7 @@
 import 'package:flutter/cupertino.dart' show CupertinoPageTransitionsBuilder;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:google_fonts/google_fonts.dart';
 
 import '../constants/app_colors.dart';
 import '../constants/app_constants.dart';
@@ -69,17 +70,15 @@ abstract final class AppTheme {
     required FontWeight fontWeight,
     required double height,
     double letterSpacing = 0.0,
-    Color color = AppColors.primaryText,
+    Color color = AppColors.midnightNavy,
   }) {
-    return TextStyle(
-      fontFamily: AppConstants.headingFontFamily,
-      fontFamilyFallback: AppConstants.headingFontFallback,
+    return GoogleFonts.plusJakartaSans(
       fontSize: fontSize,
       fontWeight: fontWeight,
       height: height,
       letterSpacing: letterSpacing,
       color: color,
-    );
+    ).copyWith(fontFamilyFallback: AppConstants.headingFontFallback);
   }
 
   static TextStyle _bodyStyle({
@@ -89,15 +88,13 @@ abstract final class AppTheme {
     double letterSpacing = 0.0,
     Color color = AppColors.primaryText,
   }) {
-    return TextStyle(
-      fontFamily: AppConstants.bodyFontFamily,
-      fontFamilyFallback: AppConstants.bodyFontFallback,
+    return GoogleFonts.inter(
       fontSize: fontSize,
       fontWeight: fontWeight,
       height: height,
       letterSpacing: letterSpacing,
       color: color,
-    );
+    ).copyWith(fontFamilyFallback: AppConstants.bodyFontFallback);
   }
 
   /// Inter Medium style dedicated to editorial metadata, timestamps, and badges.
@@ -190,11 +187,11 @@ abstract final class AppTheme {
       height: 1.45,
       color: AppColors.secondaryText,
     ),
-    labelLarge: _bodyStyle(
+    labelLarge: _headingStyle(
       fontSize: 15,
       fontWeight: FontWeight.w600,
       height: 1.25,
-      color: AppColors.primaryText,
+      color: AppColors.midnightNavy,
     ),
     labelMedium: metadataTextStyle,
     labelSmall: _bodyStyle(
