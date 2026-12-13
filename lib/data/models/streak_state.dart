@@ -62,7 +62,10 @@ class StreakState {
 
   /// Creates the initial 12-day streak seeded to yesterday so watching a video
   /// today visibly extends the streak to 13 days.
-  factory StreakState.seededDefault({DateTime? now}) {
+  factory StreakState.seededDefault({
+    DateTime? now,
+    int initialStreakDays = 12,
+  }) {
     final DateTime today = dateOnly(now ?? DateTime.now());
     final DateTime yesterday = today.subtract(const Duration(days: 1));
     final int todayWeekdayIndex = (today.weekday - 1).clamp(0, 6);
@@ -74,13 +77,19 @@ class StreakState {
     );
 
     return StreakState(
-      currentStreakDays: 12,
+      currentStreakDays: initialStreakDays,
       lastWatchedDate: isoDateFor(yesterday),
       todayGoalCompleted: false,
       videosWatchedToday: 0,
       activityDate: isoDateFor(today),
       weeklyActiveDays: weekFlags,
     );
+  }
+
+  /// Creates the initial 5-day streak seeded for Guest Demo Mode sessions so
+  /// completing a video today extends the guest streak to 6 days.
+  factory StreakState.seededGuestDefault({DateTime? now}) {
+    return StreakState.seededDefault(now: now, initialStreakDays: 5);
   }
 
   /// Normalizes persisted state against [now] (resetting daily watch counters
@@ -168,8 +177,12 @@ class StreakState {
     Map<String, dynamic> json, {
     int dailyGoalVideos = 1,
     DateTime? now,
+    int defaultStreakDays = 12,
   }) {
-    final StreakState fallback = StreakState.seededDefault(now: now);
+    final StreakState fallback = StreakState.seededDefault(
+      now: now,
+      initialStreakDays: defaultStreakDays,
+    );
     final dynamic rawDays = json['currentStreakDays'];
     final String? rawLastWatched = json['lastWatchedDate'] as String?;
     final dynamic rawGoalCompleted = json['todayGoalCompleted'];
@@ -183,7 +196,8 @@ class StreakState {
     }
 
     final StreakState loaded = StreakState(
-      currentStreakDays: rawDays is num ? rawDays.toInt().clamp(0, 9999) : 12,
+      currentStreakDays:
+          rawDays is num ? rawDays.toInt().clamp(0, 9999) : defaultStreakDays,
       lastWatchedDate: (rawLastWatched != null && rawLastWatched.isNotEmpty)
           ? rawLastWatched
           : fallback.lastWatchedDate,

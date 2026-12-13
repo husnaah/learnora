@@ -29,6 +29,7 @@ class LearningProvider extends ChangeNotifier {
   late StreakState _streakState;
   int? _pendingStreakCelebrationDays;
   bool _isLoggedIn = false;
+  bool _isGuestMode = false;
 
   bool _isLoading = false;
   String? _errorMessage;
@@ -90,6 +91,9 @@ class LearningProvider extends ChangeNotifier {
 
   /// Whether the learner has an active signed-in session.
   bool get isLoggedIn => _isLoggedIn;
+
+  /// Whether the active session is running in Guest Demo Mode.
+  bool get isGuestMode => _isGuestMode;
 
   /// Returns and clears the newly extended streak day count if a streak
   /// milestone just triggered, or `null` otherwise.
@@ -273,49 +277,17 @@ class LearningProvider extends ChangeNotifier {
     _notifySafely();
 
     try {
-      final List<String> savedCompleted = await _progressService
-          .getCompletedLessonIds();
-      final Map<String, int> savedSeconds = await _progressService
-          .getWatchedSecondsMap();
-      final List<String> savedBookmarks = await _progressService
-          .getSavedLessonIds();
-      final UserProfile savedProfile = await _progressService.getUserProfile();
-      final StreakState savedStreak = await _progressService.getStreakState(
-        dailyGoalVideos: savedProfile.dailyGoalVideos,
-        now: _now(),
-      );
       final bool savedLoggedIn = await _progressService.getIsLoggedIn();
+      final bool savedGuestMode = await _progressService.getIsGuestMode();
+      final bool activeGuest = savedLoggedIn && savedGuestMode;
 
-      _userProfile = savedProfile;
-      _streakState = savedStreak;
+      if (activeGuest) {
+        await _progressService.seedGuestDemoDataIfNeeded(now: _now());
+      }
+
+      await _loadStateFromStorage(isGuest: activeGuest);
       _isLoggedIn = savedLoggedIn;
-
-      _completedLessonIds
-        ..clear()
-        ..addAll(
-          savedCompleted
-              .map((String id) => id.trim())
-              .where((String id) => LessonData.findById(id) != null),
-        );
-
-      _watchedSecondsByLesson.clear();
-      savedSeconds.forEach((String id, int seconds) {
-        final Lesson? lesson = LessonData.findById(id);
-        if (lesson != null && seconds > 0) {
-          _watchedSecondsByLesson[id] = seconds.clamp(
-            0,
-            lesson.videoDurationSeconds,
-          );
-        }
-      });
-
-      _savedLessonIds
-        ..clear()
-        ..addAll(
-          savedBookmarks
-              .map((String id) => id.trim())
-              .where((String id) => LessonData.findById(id) != null),
-        );
+      _isGuestMode = activeGuest;
 
       return true;
     } catch (_) {
@@ -325,6 +297,54 @@ class LearningProvider extends ChangeNotifier {
       _isLoading = false;
       _notifySafely();
     }
+  }
+
+  Future<void> _loadStateFromStorage({required bool isGuest}) async {
+    final List<String> savedCompleted = await _progressService
+        .getCompletedLessonIds(isGuest: isGuest);
+    final Map<String, int> savedSeconds = await _progressService
+        .getWatchedSecondsMap(isGuest: isGuest);
+    final List<String> savedBookmarks = await _progressService
+        .getSavedLessonIds(isGuest: isGuest);
+    final UserProfile savedProfile = await _progressService.getUserProfile(
+      isGuest: isGuest,
+    );
+    final StreakState savedStreak = await _progressService.getStreakState(
+      dailyGoalVideos: savedProfile.dailyGoalVideos,
+      now: _now(),
+      isGuest: isGuest,
+    );
+
+    _userProfile = savedProfile;
+    _streakState = savedStreak;
+    _pendingStreakCelebrationDays = null;
+
+    _completedLessonIds
+      ..clear()
+      ..addAll(
+        savedCompleted
+            .map((String id) => id.trim())
+            .where((String id) => LessonData.findById(id) != null),
+      );
+
+    _watchedSecondsByLesson.clear();
+    savedSeconds.forEach((String id, int seconds) {
+      final Lesson? lesson = LessonData.findById(id);
+      if (lesson != null && seconds > 0) {
+        _watchedSecondsByLesson[id] = seconds.clamp(
+          0,
+          lesson.videoDurationSeconds,
+        );
+      }
+    });
+
+    _savedLessonIds
+      ..clear()
+      ..addAll(
+        savedBookmarks
+            .map((String id) => id.trim())
+            .where((String id) => LessonData.findById(id) != null),
+      );
   }
 
   /// Marks [lessonId] as watched and persists the change via [ProgressService].
@@ -348,7 +368,11 @@ class LearningProvider extends ChangeNotifier {
       if (targetSeconds > existing) {
         _watchedSecondsByLesson[normalizedId] = targetSeconds;
         _notifySafely();
-        await _progressService.saveWatchedSeconds(normalizedId, targetSeconds);
+        await _progressService.saveWatchedSeconds(
+          normalizedId,
+          targetSeconds,
+          isGuest: _isGuestMode,
+        );
       } else if (_errorMessage != null) {
         _errorMessage = null;
         _notifySafely();
@@ -362,8 +386,15 @@ class LearningProvider extends ChangeNotifier {
     _notifySafely();
 
     try {
-      await _progressService.markLessonCompleted(normalizedId);
-      await _progressService.saveWatchedSeconds(normalizedId, targetSeconds);
+      await _progressService.markLessonCompleted(
+        normalizedId,
+        isGuest: _isGuestMode,
+      );
+      await _progressService.saveWatchedSeconds(
+        normalizedId,
+        targetSeconds,
+        isGuest: _isGuestMode,
+      );
       await _applyStreakProgress(incrementVideosWatchedToday: 1);
       _notifySafely();
       return true;
@@ -394,8 +425,15 @@ class LearningProvider extends ChangeNotifier {
     _errorMessage = null;
 
     try {
-      await _progressService.removeLessonCompletion(normalizedId);
-      await _progressService.saveWatchedSeconds(normalizedId, 0);
+      await _progressService.removeLessonCompletion(
+        normalizedId,
+        isGuest: _isGuestMode,
+      );
+      await _progressService.saveWatchedSeconds(
+        normalizedId,
+        0,
+        isGuest: _isGuestMode,
+      );
       _completedLessonIds.remove(normalizedId);
       _watchedSecondsByLesson.remove(normalizedId);
       _notifySafely();
@@ -453,7 +491,11 @@ class LearningProvider extends ChangeNotifier {
     _notifySafely();
 
     try {
-      await _progressService.saveWatchedSeconds(normalizedId, clamped);
+      await _progressService.saveWatchedSeconds(
+        normalizedId,
+        clamped,
+        isGuest: _isGuestMode,
+      );
       return true;
     } catch (_) {
       return false;
@@ -470,10 +512,16 @@ class LearningProvider extends ChangeNotifier {
     final bool currentlySaved = _savedLessonIds.contains(normalizedId);
     try {
       if (currentlySaved) {
-        await _progressService.removeLessonBookmark(normalizedId);
+        await _progressService.removeLessonBookmark(
+          normalizedId,
+          isGuest: _isGuestMode,
+        );
         _savedLessonIds.remove(normalizedId);
       } else {
-        await _progressService.saveLessonBookmark(normalizedId);
+        await _progressService.saveLessonBookmark(
+          normalizedId,
+          isGuest: _isGuestMode,
+        );
         _savedLessonIds.add(normalizedId);
       }
       _notifySafely();
@@ -495,6 +543,9 @@ class LearningProvider extends ChangeNotifier {
 
   /// Signs in the learner, optionally updating [fullName] and [email] on
   /// [userProfile], and persists the active session flag.
+  ///
+  /// Explicitly switches out of Guest Demo Mode and reloads registered-user
+  /// storage so guest data never leaks into or overwrites account progress.
   Future<bool> signIn({
     String? fullName,
     String? email,
@@ -502,6 +553,10 @@ class LearningProvider extends ChangeNotifier {
   }) async {
     _errorMessage = null;
     try {
+      await _progressService.setIsGuestMode(false);
+      _isGuestMode = false;
+      await _loadStateFromStorage(isGuest: false);
+
       final UserProfile nextProfile = useDefaultDemoProfile
           ? UserProfile.defaultProfile
           : _userProfile.copyWith(
@@ -513,7 +568,7 @@ class LearningProvider extends ChangeNotifier {
                   : null,
             );
       if (nextProfile != _userProfile || useDefaultDemoProfile) {
-        await _progressService.saveUserProfile(nextProfile);
+        await _progressService.saveUserProfile(nextProfile, isGuest: false);
         _userProfile = nextProfile;
       }
       await _progressService.setIsLoggedIn(true);
@@ -527,12 +582,38 @@ class LearningProvider extends ChangeNotifier {
     }
   }
 
-  /// Signs out the learner while preserving watch history and streak progress.
+  /// Enters Guest Demo Mode with seeded sample learning activity persisted
+  /// in guest-scoped local storage, completely isolated from registered users.
+  Future<bool> signInAsGuest() async {
+    _errorMessage = null;
+    try {
+      await _progressService.seedGuestDemoDataIfNeeded(now: _now());
+      await _progressService.setIsGuestMode(true);
+      await _progressService.setIsLoggedIn(true);
+      _isGuestMode = true;
+      _isLoggedIn = true;
+      await _loadStateFromStorage(isGuest: true);
+      _notifySafely();
+      return true;
+    } catch (_) {
+      _isGuestMode = false;
+      _isLoggedIn = false;
+      _errorMessage = 'Could not launch Guest Demo Mode. Please try again.';
+      _notifySafely();
+      return false;
+    }
+  }
+
+  /// Signs out the learner (or exits Guest Demo Mode) while keeping persisted
+  /// account and guest progress stored separately.
   Future<void> signOut() async {
     try {
       await _progressService.setIsLoggedIn(false);
+      await _progressService.setIsGuestMode(false);
     } finally {
+      _pendingStreakCelebrationDays = null;
       _isLoggedIn = false;
+      _isGuestMode = false;
       _notifySafely();
     }
   }
@@ -542,7 +623,10 @@ class LearningProvider extends ChangeNotifier {
   Future<bool> updateUserProfile(UserProfile updatedProfile) async {
     _errorMessage = null;
     try {
-      await _progressService.saveUserProfile(updatedProfile);
+      await _progressService.saveUserProfile(
+        updatedProfile,
+        isGuest: _isGuestMode,
+      );
       _userProfile = updatedProfile;
       await _applyStreakProgress(incrementVideosWatchedToday: 0);
       _notifySafely();
@@ -605,7 +689,10 @@ class LearningProvider extends ChangeNotifier {
       weeklyActiveDays: List<bool>.unmodifiable(updatedWeek),
     );
 
-    await _progressService.saveStreakState(_streakState);
+    await _progressService.saveStreakState(
+      _streakState,
+      isGuest: _isGuestMode,
+    );
   }
 
   /// Clears all saved watch progress from storage and memory.
@@ -613,7 +700,7 @@ class LearningProvider extends ChangeNotifier {
     _errorMessage = null;
 
     try {
-      await _progressService.clearCompletedLessons();
+      await _progressService.clearCompletedLessons(isGuest: _isGuestMode);
       _completedLessonIds.clear();
       _watchedSecondsByLesson.clear();
       _notifySafely();

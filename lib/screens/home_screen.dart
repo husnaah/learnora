@@ -23,6 +23,7 @@ import '../services/connectivity_service.dart';
 import '../widgets/no_internet_view.dart';
 import 'edit_profile_screen.dart';
 import 'lesson_detail_screen.dart';
+import 'login_screen.dart';
 import 'notifications_screen.dart';
 
 /// Compact, consumer-grade Video Learning Home Dashboard for Learnora.
@@ -54,6 +55,7 @@ class _HomeScreenState extends State<HomeScreen>
   String _selectedPillCategory = LessonData.categoryUiUx;
   bool _isSearchActive = false;
   String _searchQuery = '';
+  bool _syncedInitialNotification = false;
 
   @override
   void initState() {
@@ -107,6 +109,15 @@ class _HomeScreenState extends State<HomeScreen>
         ),
       ],
     );
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_syncedInitialNotification) {
+      _syncedInitialNotification = true;
+      _syncStreakNotification(LearningScope.read(context));
+    }
   }
 
   @override
@@ -189,6 +200,15 @@ class _HomeScreenState extends State<HomeScreen>
           content: Text('Profile updated'),
         ),
       );
+  }
+
+  Future<void> _handleExitGuestMode(BuildContext context) async {
+    await LearningScope.read(context).signOut();
+    if (!context.mounted) return;
+    Navigator.of(context).pushAndRemoveUntil(
+      LoginScreen.fadeRoute(),
+      (Route<dynamic> _) => false,
+    );
   }
 
   Widget _staggeredSection({
@@ -601,6 +621,19 @@ class _HomeScreenState extends State<HomeScreen>
       key: const ValueKey<String>('home_dashboard_body'),
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
+        if (learningProvider.isGuestMode) ...<Widget>[
+          _staggeredSection(
+            index: 1,
+            child: Padding(
+              padding: AppConstants.screenPadding,
+              child: _GuestDemoBanner(
+                onExitGuest: () => _handleExitGuestMode(context),
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+        ],
+
         // 2. Multi-Card Swipeable "Continue Watching" Video Hero Carousel
         _staggeredSection(
           index: 1,
@@ -864,6 +897,103 @@ class _HomeScreenState extends State<HomeScreen>
       completedCount: completedCount,
       isHighlighted: _selectedPillCategory == category,
       onTap: () => widget.onCategorySelected?.call(category),
+    );
+  }
+}
+
+class _GuestDemoBanner extends StatelessWidget {
+  const _GuestDemoBanner({required this.onExitGuest});
+
+  final VoidCallback onExitGuest;
+
+  @override
+  Widget build(BuildContext context) {
+    final TextTheme textTheme = Theme.of(context).textTheme;
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        color: const Color(0xFFEEF2FF),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: const Color(0xFFC7D2FE), width: 1),
+      ),
+      child: Row(
+        children: <Widget>[
+          Container(
+            width: 28,
+            height: 28,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: AppColors.surface,
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: const Icon(
+              Icons.auto_awesome_rounded,
+              size: 15,
+              color: AppColors.royalBlue,
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                Text(
+                  'Guest Demo Mode',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: textTheme.labelLarge?.copyWith(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.midnightNavy,
+                  ),
+                ),
+                Text(
+                  'Sample progress active & saved locally',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTheme.metadataTextStyle.copyWith(
+                    fontSize: 11,
+                    color: const Color(0xFF475569),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          BouncyTap(
+            onTap: onExitGuest,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              decoration: BoxDecoration(
+                color: AppColors.surface,
+                borderRadius: BorderRadius.circular(100),
+                border: Border.all(color: AppColors.slateBorder, width: 1),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  const Icon(
+                    Icons.logout_rounded,
+                    size: 13,
+                    color: AppColors.royalBlue,
+                  ),
+                  const SizedBox(width: 4),
+                  Text(
+                    'Exit Guest',
+                    style: AppTheme.metadataTextStyle.copyWith(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.royalBlue,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

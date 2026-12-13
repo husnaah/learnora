@@ -293,29 +293,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     if (!mounted) return;
 
     Navigator.of(context).pushAndRemoveUntil(
-      PageRouteBuilder<void>(
-        transitionDuration: const Duration(milliseconds: 300),
-        pageBuilder: (
-          BuildContext _,
-          Animation<double> _,
-          Animation<double> _,
-        ) =>
-            const LoginScreen(),
-        transitionsBuilder: (
-          BuildContext _,
-          Animation<double> animation,
-          Animation<double> _,
-          Widget child,
-        ) {
-          return FadeTransition(
-            opacity: CurvedAnimation(
-              parent: animation,
-              curve: Curves.easeOutCubic,
-            ),
-            child: child,
-          );
-        },
-      ),
+      LoginScreen.fadeRoute(),
       (Route<dynamic> _) => false,
     );
   }
@@ -323,6 +301,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   @override
   Widget build(BuildContext context) {
     final TextTheme textTheme = Theme.of(context).textTheme;
+    final bool isGuestMode = LearningScope.of(context).isGuestMode;
     final bool canSave = _hasUnsavedChanges && !_isSaving;
     final UserProfile preview = _draftProfile;
 
@@ -504,6 +483,27 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                                 ),
                               ),
                             ),
+                            if (isGuestMode) ...<Widget>[
+                              const SizedBox(height: 8),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 4,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFEEF2FF),
+                                  borderRadius: BorderRadius.circular(100),
+                                ),
+                                child: Text(
+                                  'Guest Demo Session',
+                                  style: AppTheme.metadataTextStyle.copyWith(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w700,
+                                    color: AppColors.royalBlue,
+                                  ),
+                                ),
+                              ),
+                            ],
                           ],
                         ),
                       ),
@@ -690,7 +690,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                                 ),
                                 const SizedBox(width: 6),
                                 Text(
-                                  'Sign Out',
+                                  isGuestMode ? 'Exit Guest Mode' : 'Sign Out',
                                   style: AppTheme.metadataTextStyle.copyWith(
                                     fontSize: 13.5,
                                     fontWeight: FontWeight.w600,

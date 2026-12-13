@@ -1,5 +1,7 @@
 import 'dart:async';
+
 import 'package:flutter/material.dart';
+
 import '../core/constants/app_colors.dart';
 import '../core/constants/app_constants.dart';
 import '../core/theme/app_theme.dart';
@@ -16,6 +18,34 @@ class LoginScreen extends StatefulWidget {
   /// Creates a [LoginScreen].
   const LoginScreen({super.key});
 
+  /// Smooth fade transition route to [LoginScreen].
+  static Route<void> fadeRoute() {
+    return PageRouteBuilder<void>(
+      transitionDuration: const Duration(milliseconds: 300),
+      reverseTransitionDuration: const Duration(milliseconds: 250),
+      pageBuilder: (
+        BuildContext _,
+        Animation<double> _,
+        Animation<double> _,
+      ) =>
+          const LoginScreen(),
+      transitionsBuilder: (
+        BuildContext _,
+        Animation<double> animation,
+        Animation<double> _,
+        Widget child,
+      ) {
+        return FadeTransition(
+          opacity: CurvedAnimation(
+            parent: animation,
+            curve: Curves.easeOutCubic,
+          ),
+          child: child,
+        );
+      },
+    );
+  }
+
   @override
   State<LoginScreen> createState() => _LoginScreenState();
 }
@@ -29,6 +59,9 @@ class _LoginScreenState extends State<LoginScreen> {
   bool _isCreateAccount = false;
   bool _obscurePassword = true;
   bool _isSubmitting = false;
+  bool _isGuestSubmitting = false;
+
+  bool get _isBusy => _isSubmitting || _isGuestSubmitting;
 
   @override
   void initState() {
@@ -76,7 +109,7 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Future<void> _handlePrimarySubmit() async {
-    if (_isSubmitting) return;
+    if (_isBusy) return;
     if (!(_formKey.currentState?.validate() ?? false)) return;
 
     FocusScope.of(context).unfocus();
@@ -102,6 +135,34 @@ class _LoginScreenState extends State<LoginScreen> {
           SnackBar(
             content: Text(
               provider.errorMessage ?? 'Unable to sign in. Please try again.',
+            ),
+            backgroundColor: AppColors.error,
+          ),
+        );
+    }
+  }
+
+  Future<void> _handleGuestContinue() async {
+    if (_isBusy) return;
+
+    FocusScope.of(context).unfocus();
+    setState(() => _isGuestSubmitting = true);
+
+    final LearningProvider provider = LearningScope.read(context);
+    final bool ok = await provider.signInAsGuest();
+    if (!mounted) return;
+
+    if (ok) {
+      _navigateToHome();
+    } else {
+      setState(() => _isGuestSubmitting = false);
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(
+              provider.errorMessage ??
+                  'Unable to start Guest Demo Mode. Please try again.',
             ),
             backgroundColor: AppColors.error,
           ),
@@ -188,7 +249,7 @@ class _LoginScreenState extends State<LoginScreen> {
                               _AuthModeToggle(
                                 isCreateAccount: _isCreateAccount,
                                 onChanged: (bool createAccount) {
-                                  if (_isSubmitting) return;
+                                  if (_isBusy) return;
                                   setState(
                                     () => _isCreateAccount = createAccount,
                                   );
@@ -300,9 +361,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
                               // Primary Royal-Blue Gradient CTA
                               BouncyTap(
-                                onTap: _isSubmitting
-                                    ? null
-                                    : _handlePrimarySubmit,
+                                onTap: _isBusy ? null : _handlePrimarySubmit,
                                 child: Container(
                                   height: 48,
                                   alignment: Alignment.center,
@@ -344,6 +403,131 @@ class _LoginScreenState extends State<LoginScreen> {
                                             color: Colors.white,
                                           ),
                                         ),
+                                ),
+                              ),
+
+                              const SizedBox(height: 12),
+
+                              Row(
+                                children: <Widget>[
+                                  const Expanded(
+                                    child: Divider(
+                                      height: 1,
+                                      thickness: 1,
+                                      color: AppColors.slateBorder,
+                                    ),
+                                  ),
+                                  Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                    ),
+                                    child: Text(
+                                      'or',
+                                      style: AppTheme.metadataTextStyle
+                                          .copyWith(
+                                        fontSize: 11.5,
+                                        fontWeight: FontWeight.w500,
+                                        color: const Color(0xFF94A3B8),
+                                      ),
+                                    ),
+                                  ),
+                                  const Expanded(
+                                    child: Divider(
+                                      height: 1,
+                                      thickness: 1,
+                                      color: AppColors.slateBorder,
+                                    ),
+                                  ),
+                                ],
+                              ),
+
+                              const SizedBox(height: 12),
+
+                              // Guest Demo Access CTA
+                              BouncyTap(
+                                onTap: _isBusy ? null : _handleGuestContinue,
+                                child: Container(
+                                  height: 46,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 14,
+                                  ),
+                                  alignment: Alignment.center,
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFFF8FAFC),
+                                    borderRadius: BorderRadius.circular(14),
+                                    border: Border.all(
+                                      color: AppColors.slateBorder,
+                                      width: 1.2,
+                                    ),
+                                  ),
+                                  child: _isGuestSubmitting
+                                      ? const SizedBox(
+                                          width: 18,
+                                          height: 18,
+                                          child: CircularProgressIndicator(
+                                            strokeWidth: 2.2,
+                                            color: AppColors.royalBlue,
+                                          ),
+                                        )
+                                      : Row(
+                                          mainAxisAlignment:
+                                              MainAxisAlignment.center,
+                                          children: <Widget>[
+                                            const Icon(
+                                              Icons.play_circle_outline_rounded,
+                                              size: 18,
+                                              color: AppColors.royalBlue,
+                                            ),
+                                            const SizedBox(width: 8),
+                                            Flexible(
+                                              child: Text(
+                                                'Continue as Guest',
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: textTheme.labelLarge
+                                                    ?.copyWith(
+                                                  fontSize: 14,
+                                                  fontWeight: FontWeight.w600,
+                                                  color: AppColors.midnightNavy,
+                                                ),
+                                              ),
+                                            ),
+                                            const SizedBox(width: 8),
+                                            Container(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                horizontal: 7,
+                                                vertical: 2,
+                                              ),
+                                              decoration: BoxDecoration(
+                                                color: const Color(0xFFEFF6FF),
+                                                borderRadius:
+                                                    BorderRadius.circular(100),
+                                              ),
+                                              child: Text(
+                                                'Demo',
+                                                style: AppTheme
+                                                    .metadataTextStyle
+                                                    .copyWith(
+                                                  fontSize: 10.5,
+                                                  fontWeight: FontWeight.w700,
+                                                  color: AppColors.royalBlue,
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                ),
+                              ),
+
+                              const SizedBox(height: 8),
+
+                              Text(
+                                'Explore lessons & progress tracking with sample data.',
+                                textAlign: TextAlign.center,
+                                style: textTheme.bodySmall?.copyWith(
+                                  fontSize: 11.5,
+                                  color: const Color(0xFF64748B),
                                 ),
                               ),
                             ],

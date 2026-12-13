@@ -32,6 +32,16 @@ class UserProfile {
     avatarFilePath: null,
   );
 
+  /// Default seeded profile for Guest Demo Mode sessions.
+  static const UserProfile guestProfile = UserProfile(
+    fullName: 'Guest Reviewer',
+    bio: 'Exploring Learnora Demo',
+    email: 'guest@learnora.app',
+    dailyGoalVideos: 1,
+    avatarUrl: LessonData.userAvatarUrl,
+    avatarFilePath: null,
+  );
+
   /// Learner's full name (e.g. `"Maya Lin"`).
   final String fullName;
 
@@ -109,8 +119,11 @@ class UserProfile {
   }
 
   /// Deserializes a [UserProfile] from a stored JSON map, safely falling back
-  /// to defaults for missing or malformed fields.
-  factory UserProfile.fromJson(Map<String, dynamic> json) {
+  /// to [fallback] (or [defaultProfile]) for missing or malformed fields.
+  factory UserProfile.fromJson(
+    Map<String, dynamic> json, {
+    UserProfile fallback = defaultProfile,
+  }) {
     final String? rawName = json['fullName'] as String?;
     final String? rawBio = json['bio'] as String?;
     final String? rawEmail = json['email'] as String?;
@@ -121,14 +134,15 @@ class UserProfile {
     return UserProfile(
       fullName: (rawName != null && rawName.trim().isNotEmpty)
           ? rawName.trim()
-          : defaultProfile.fullName,
+          : fallback.fullName,
       bio: (rawBio != null && rawBio.trim().isNotEmpty)
           ? rawBio.trim()
-          : defaultProfile.bio,
+          : fallback.bio,
       email: (rawEmail != null && rawEmail.trim().isNotEmpty)
           ? rawEmail.trim()
-          : defaultProfile.email,
-      dailyGoalVideos: rawGoal is num ? rawGoal.toInt().clamp(1, 3) : 1,
+          : fallback.email,
+      dailyGoalVideos:
+          rawGoal is num ? rawGoal.toInt().clamp(1, 3) : fallback.dailyGoalVideos,
       avatarFilePath: (rawFilePath != null && rawFilePath.trim().isNotEmpty)
           ? rawFilePath.trim()
           : null,
@@ -136,7 +150,7 @@ class UserProfile {
               rawUrl.trim().isNotEmpty &&
               rawUrl.trim().startsWith('http'))
           ? rawUrl.trim()
-          : defaultProfile.avatarUrl,
+          : fallback.avatarUrl,
     );
   }
 
